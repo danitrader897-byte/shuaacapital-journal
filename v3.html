@@ -121,20 +121,35 @@ const prog=p=>{const a={bal:10000,risk:1,tgt:10,...rd('shuaa_acct',{}),...(p.acc
 const chk=()=>{const out=[];PHL.forEach(p=>{const s=p.stage||'Phase 1';if(s==='Funded'||!STG.includes(s)||(p.status||'aktif')!=='aktif')return;const g=prog(p);if(!(g.tg>0&&g.pl>=g.tg&&g.days>=(g.a.md||0)))return;const nx=STG[STG.indexOf(s)+1];
  const og=stg(p).filter(r=>r.id!=null);p.old=[...(p.old||[]),...og.map(r=>r.id)];p.os={...(p.os||{}),...Object.fromEntries(og.map(r=>[r.id,s]))};(p.hist=p.hist||[]).push({s,d:new Date().toISOString().slice(0,10)});p.stage=nx;if(nx==='Phase 2')p.acc={...(p.acc||{}),tgt:p.t2>0?p.t2:5};out.push(p.name+' naik ke '+nx)});
  if(!out.length)return'';saveP();load();return'Target tercapai! '+out.join(', ')+'.'};
-const newAcc=()=>{const A=ACC;form('Akun baru',[['name','Nama akun','text'],['stage','Mulai dari',STG],['bal','Balance awal ($)','number'],['risk','Risiko per trade (%)','number'],['tgt','Target profit tahap ini (%)','number'],['t2','Target Phase 2 (%)','number'],['dl','Maks. loss harian (%)','number'],['ml','Maks. loss total (%)','number']],
- {name:'Akun '+(PHL.length+1),stage:'Phase 1',bal:A.bal,risk:A.risk,tgt:A.tgt,t2:5,dl:A.dl||3,ml:A.ml||6},(v,c)=>{
- const nm=clip(v.name,40).trim(),f=k=>parseFloat(v[k]);if(!nm)return say('Nama akun wajib diisi.');
- if(!(f('bal')>0&&f('risk')>0&&f('dl')>0&&f('ml')>0))return say('Balance, risiko, dan batas loss harus lebih dari 0.');
- if(v.stage!=='Funded'&&!(f('tgt')>0))return say('Target profit harus lebih dari 0.');
- if(v.stage==='Phase 1'&&!(f('t2')>0))return say('Target Phase 2 harus lebih dari 0.');
+const goAcc=id=>{phv=id;try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(id))}catch{}load();go()};
+/* tambah akun; kembalikan '' kalau sukses, atau teks error */
+const addAcc=v=>{const A=ACC,nm=clip(v.name,40).trim(),f=k=>parseFloat(v[k]);if(!nm)return'Nama akun wajib diisi.';
+ if(!(f('bal')>0&&f('risk')>0&&f('dl')>0&&f('ml')>0))return'Balance, risiko, dan batas loss harus lebih dari 0.';
+ if(v.stage!=='Funded'&&!(f('tgt')>0))return'Target profit harus lebih dari 0.';
+ if(v.stage==='Phase 1'&&!(f('t2')>0))return'Target Phase 2 harus lebih dari 0.';
  if(!PHL.length&&FULL().length)PHL.push({id:'p1',name:A.jname||'Akun utama',type:'eval',status:'aktif',stage:'Phase 1',start:'',end:'',t2:5,acc:{...A}});
- const acc={bal:f('bal'),risk:f('risk'),tgt:f('tgt')>0?f('tgt'):A.tgt,md:A.md||0,dl:f('dl'),ml:f('ml'),rh:A.rh||0,jname:nm},id='p'+Date.now();
+ const acc={bal:f('bal'),risk:f('risk'),tgt:f('tgt')>0?f('tgt'):A.tgt,md:f('md')>=0?f('md'):(A.md||0),dl:f('dl'),ml:f('ml'),rh:A.rh||0,jname:nm},id='p'+Date.now();
  PHL.push({id,name:nm,type:'eval',status:'aktif',stage:v.stage,start:new Date().toISOString().slice(0,10),end:'',t2:f('t2')>0?f('t2'):5,acc});
- PH.active=PH.view=phv=id;saveP();try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(id))}catch{}c();load();go();say('Akun dibuat.')})};
+ PH.active=PH.view=phv=id;saveP();try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(id))}catch{}return''};
+const newAcc=()=>openPhases();
+function openPhases(){const dlg=h('dialog',{'aria-label':'Kelola phase'}),list=h('div',{style:'display:flex;flex-direction:column;gap:10px;margin-top:12px'}),msg=h('p',{role:'alert',style:'margin:8px 0 0;min-height:1.4em'}),inp={},A=ACC;
+ const FD=[['name','Nama phase','text'],['stage','Jenis',STG],['bal','Balance awal ($)','number'],['risk','Risiko per 1R (%)','number'],['tgt','Target profit (%)','number'],['t2','Target Phase 2 (%)','number'],['md','Min. hari trading','number'],['dl','Maks. loss harian (%)','number'],['ml','Maks. loss total (%)','number']],
+  DV={name:'Akun '+(PHL.length+1),stage:'Phase 1',bal:A.bal,risk:A.risk,tgt:A.tgt,t2:5,md:A.md||0,dl:A.dl||3,ml:A.ml||6};
+ const fg=h('div',{class:'fg'},FD.map(([k,l,t])=>{const e=Array.isArray(t)?h('select',{},t.map(o=>h('option',{value:o},o))):h('input',{type:t,maxlength:300,...(t==='number'?{step:'any'}:{})});e.setAttribute('aria-label',l);e.value=DV[k]??'';inp[k]=e;return h('div',{class:'fl'+(k==='name'?' full':'')},h('span',{class:'mu'},l),e)}));
+ const draw=()=>{list.replaceChildren(...(PHL.length?PHL.map(p=>{const n=FULL().filter(r=>inPh(r,p.id)).length;
+  return h('div',{class:'card',style:'padding:12px'+(p.id===phv?';border-color:var(--ac)':'')},h('b',{},p.name),h('div',{class:'mu'},(p.stage||'Phase 1')+' · '+n+' trade'+(p.start?' · mulai '+p.start:'')),
+   h('div',{class:'chips',style:'margin-top:10px;align-items:center;flex-wrap:wrap'},
+    h('select',{'aria-label':'Status '+p.name,style:'width:auto',onchange:e=>{p.status=e.target.value;saveP();go()}},['aktif','lulus','gagal'].map(x=>h('option',{value:x,...(x===(p.status||'aktif')?{selected:''}:{})},x[0].toUpperCase()+x.slice(1)))),
+    h('button',{onclick:()=>{dlg.close();goAcc(p.id)}},'Buka'),
+    h('button',{'aria-label':'Edit aturan '+p.name,onclick:()=>{dlg.close();goAcc(p.id);openAcc()}},ic('M4 20l4-1 11-11-3-3L5 16l-1 4z',18)),
+    h('button',{'aria-label':'Hapus akun '+p.name,title:'Hapus',style:'color:var(--l);border-color:var(--l)',onclick:()=>{delAcc(p);draw()}},ic('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',18),'Hapus')))}):[h('span',{class:'mu'},'Belum ada akun.')]))};
+ dlg.append(h('b',{style:'font-size:18px'},'Kelola phase'),h('p',{class:'mu'},'Setiap akun punya trade dan aturan sendiri. Trade tahap lama tetap tersimpan. Akun naik Phase 1 → Phase 2 → Funded otomatis saat target tercapai.'),list,h('h2',{style:'margin-top:18px'},'LANJUT KE PHASE BARU'),fg,msg,
+  h('div',{class:'chips',style:'margin-top:14px'},h('button',{onclick:()=>dlg.close()},'Tutup'),h('button',{style:'background:var(--ac);color:var(--on);border:0;font-weight:800',onclick:()=>{const v={};for(const k in inp)v[k]=inp[k].value;const e=addAcc(v);if(e){msg.className='l';msg.textContent=e;return}load();go();draw();inp.name.value='Akun '+(PHL.length+1);msg.className='w';msg.textContent='Akun dibuat.'}},'Mulai phase baru')));
+ dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();draw()}
 const delAcc=p=>{const gone=FULL().filter(r=>inPh(r,p.id)),keep=FULL().filter(r=>!inPh(r,p.id));
  if(!confirm('Hapus akun "'+p.name+'"?'+(gone.length?'\n\n'+gone.length+' trade di akun ini ikut terhapus. Sebaiknya backup JSON dulu (Pengaturan > Data & backup).':'')+'\n\nTidak bisa dibatalkan.'))return;
  PHL.splice(PHL.indexOf(p),1);const nx=PHL.length?PHL[PHL.length-1].id:'';PH.active=PH.view=phv=nx;saveP();try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(nx))}catch{}save(keep)};
-const phasesCard=mg=>[h('h2',{},'AKUN'),card(PHL.length?PHL.map(p=>{const s=st(stg(p)),hs=(p.hist||[]).map(x=>x.s).join(' → ');return h('div',{class:'row',style:'grid-template-columns:1fr auto auto'+(mg?' auto':'')},h('div',{},h('b',{},p.name),h('div',{class:'mu'},(p.stage||'Phase 1')+(hs?' · lulus '+hs:''))),h('select',{'aria-label':'Status '+p.name,onchange:e=>{p.status=e.target.value;saveP();go()}},['aktif','lulus','gagal'].map(x=>h('option',{value:x,...(x===p.status?{selected:''}:{})},x))),h('span',{class:s.sum>=0?'w':'l'},rr(s.sum)),mg&&h('button',{'aria-label':'Hapus akun '+p.name,style:'color:var(--l);padding:0 10px',onclick:()=>delAcc(p)},ic('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',18)))}):h('span',{class:'mu'},'Belum ada akun. Tambah akun untuk tracking Phase 1 → Phase 2 → Funded.'),h('button',{style:'margin-top:12px',onclick:newAcc},'+ Akun baru'))];
+const phasesCard=()=>[h('h2',{},'AKUN'),card(PHL.length?PHL.map(p=>{const q=st(stg(p)),hs=(p.hist||[]).map(x=>x.s).join(' → ');return h('div',{class:'row',style:'grid-template-columns:1fr auto'},h('div',{},h('b',{},p.name),h('div',{class:'mu'},(p.stage||'Phase 1')+(hs?' · lulus '+hs:'')+((p.status||'aktif')!=='aktif'?' · '+p.status:''))),h('span',{class:q.sum>=0?'w':'l'},rr(q.sum)))}):h('span',{class:'mu'},'Belum ada akun. Tambah akun untuk tracking Phase 1 → Phase 2 → Funded.'),h('button',{style:'margin-top:12px',onclick:openPhases},'Kelola phase'))];
 const backup=()=>{const inp=h('input',{type:'file',accept:'.json,application/json',hidden:'',onchange:async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!Array.isArray(d.rows))throw 0;
   const cur=FULL(),ids=new Set(cur.map(r=>r&&r.id)),add=d.rows.filter(r=>r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&['WIN','LOSS','BE','SETUP'].includes(r.result)&&/^[\w-]{1,40}$/.test(r.id||'')&&!ids.has(r.id));
   if(!add.length)return say('Tidak ada trade baru di file ini.');if(!confirm('Gabungkan '+add.length+' trade baru dari file ini?'))return;
@@ -158,6 +173,7 @@ const V={
   const mny=x=>'$'+Math.round(x).toLocaleString('en-US');
   const sw=id=>{phv=id;try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(id))}catch{}load();go()};
   const allc=PHL.length>1?[h('h2',{},'SEMUA AKUN'),card(PHL.map(p=>{const g=prog(p),sgp=p.stage||'Phase 1',fd=sgp==='Funded',pc=fd?0:Math.max(0,Math.min(100,g.tg?g.pl/g.tg*100:0));return h('button',{'aria-label':'Buka akun '+p.name,'aria-pressed':String(p.id===phv),style:'width:100%;display:block;text-align:left;padding:10px 12px;margin-top:8px;min-height:56px',onclick:()=>sw(p.id)},h('div',{style:'display:flex;justify-content:space-between;gap:8px'},h('b',{},p.name),h('span',{class:'mu'},sgp+((p.status||'aktif')!=='aktif'?' · '+p.status:''))),h('div',{style:'display:flex;justify-content:space-between;gap:8px;margin:4px 0 6px'},h('span',{class:g.pl>=0?'w':'l'},usd(g.pl)),h('span',{class:'mu'},fd?'Funded':Math.round(pc)+'% dari target '+g.a.tgt+'%')),!fd&&h('div',{class:'bar'},h('i',{style:'width:'+pc+'%'})))}))]:[];
+  allc.push(h('div',{class:'chips'},h('button',{onclick:openPhases},'Kelola phase')));
   return[...allc,h('div',{class:'chips',role:'group','aria-label':'Rentang waktu'},rc),RG.k==='c'&&h('div',{class:'g3',style:'grid-template-columns:1fr 1fr'},dt('a'),dt('b')),
    card(h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('span',{class:'mu'},'Balance'),h('span',{class:'mu',style:'border:1px solid var(--line);border-radius:999px;padding:2px 10px'},bd)),
     h('div',{class:'big',style:'margin-bottom:6px'},mny(ACC.bal+pl)),h('div',{class:pl>=0?'w':'l',style:'font-weight:700;margin-bottom:8px'},(pl>=0?'▲ ':'▼ ')+usd(pl)+' ('+(pl/ACC.bal*100).toFixed(1)+'%)'),equity(),
