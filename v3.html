@@ -46,7 +46,7 @@ const rd=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return 
 /* ===== data (format lama dipertahankan) ===== */
 const PH=rd('shuaa_phases',{list:[]});if(!Array.isArray(PH.list))PH.list=[];const PHL=PH.list;
 let phv=rd('shuaa_v2_phase',PH.view||PH.active||'');if(!PHL.some(p=>p.id===phv))phv='';
-let ACC,ALL,rows,asc,unit,PR;const RG={k:'all',a:'',b:''};
+let ACC,ALL,rows,asc,unit,PR,JR;const RG={k:'all',a:'',b:''};
 const inRg=d=>{if(RG.k==='all')return true;const n=new Date(),p=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');if(RG.k==='m0')return d.startsWith(p(n));if(RG.k==='m1')return d.startsWith(p(new Date(n.getFullYear(),n.getMonth()-1,1)));return(!RG.a||d>=RG.a)&&(!RG.b||d<=RG.b)};
 const FULL=()=>{const j=rd('shuaa_journal_v1',{}).rows;return Array.isArray(j)?j:[]};
 const num=v=>{const n=parseFloat(v);return isFinite(n)?n:null};
@@ -57,7 +57,7 @@ const st=l=>{const n=l.length,w=l.filter(r=>r.result==='WIN').length,g=l.reduce(
 const inPh=(r,id)=>(r.ph||(PHL[0]&&PHL[0].id))===id;
 function load(){const p=PHL.find(x=>x.id===phv);ACC={bal:10000,risk:1,tgt:10,...rd('shuaa_acct',{}),...(p&&p.acc||{})};
  ALL=FULL().filter(r=>r&&r.date&&r.result!=='SETUP');const old=new Set((p&&p.old)||[]);const f=phv?ALL.filter(r=>inPh(r,phv)&&!old.has(r.id)):ALL;
- PR=f;rows=f.filter(r=>inRg(r.date)).sort((a,b)=>a.date<b.date?1:-1);asc=[...rows].reverse();unit=ACC.bal*ACC.risk/100}
+ PR=f;JR=(phv?ALL.filter(r=>inPh(r,phv)):ALL).filter(r=>inRg(r.date)).sort((a,b)=>a.date<b.date?1:-1);rows=f.filter(r=>inRg(r.date)).sort((a,b)=>a.date<b.date?1:-1);asc=[...rows].reverse();unit=ACC.bal*ACC.risk/100}
 load();
 const PMK='shuaa_premarket',pmGet=()=>{const o=rd(PMK,{});return o&&typeof o==='object'?o:{}};
 const blank=()=>({b:'',tf:{d:'',h4:'',h1:''},pr:'',lv:'',n:'',nw:false,td:false,fk:false,em:'',l:'',rk:'',ss:[],ck:[],ev:'',evn:'',sk:'',ls:'',ms:[]});
@@ -72,8 +72,9 @@ const getNews=async()=>{const c=rd('shuaa_v2_news',null);if(c&&Date.now()-c.t<18
 /* ===== komponen ===== */
 const card=(...c)=>h('div',{class:'card'},c);
 const stat=(l,v,c='')=>card(h('span',{class:'mu'},l),h('b',{class:c},v));
-const trade=r=>{const v=R(r),tx=[r.notes,r.lesson&&'Pelajaran: '+r.lesson,r.emo&&'Emosi: '+r.emo].filter(Boolean).join('\n\n');return h('details',{class:'t '+r.result},
- h('summary',{},h('div',{class:'m'},h('b',{},[r.pair||'-',' ',r.dir||'']),h('span',{class:'mu'},[r.date,r.session&&' · '+r.session,r.tf&&' · '+r.tf])),h('b',{class:v>0?'w':v<0?'l':''},rr(v))),
+const oldLb=r=>{const P=PHL.find(x=>inPh(r,x.id));return P&&r.id!=null&&(P.old||[]).includes(r.id)?((P.os&&P.os[r.id])||'Tahap lama'):''};
+const trade=r=>{const v=R(r),lb=oldLb(r),tx=[r.notes,r.lesson&&'Pelajaran: '+r.lesson,r.emo&&'Emosi: '+r.emo].filter(Boolean).join('\n\n');return h('details',{class:'t '+r.result},
+ h('summary',{},h('div',{class:'m'},h('b',{},[r.pair||'-',' ',r.dir||'']),h('span',{class:'mu'},[lb&&lb+' · ',r.date,r.session&&' · '+r.session,r.tf&&' · '+r.tf])),h('b',{class:v>0?'w':v<0?'l':''},rr(v))),
  h('div',{class:'x'},tx&&h('div',{},tx),h('button',{style:'margin-top:10px',onclick:()=>openTrade(r)},'Edit')))};
 const sv=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;return e};
 const equity=()=>{let c=0;const p=[0,...asc.map(r=>c+=R(r)*unit)],mn=Math.min(...p),mx=Math.max(...p),sp=mx-mn||1,X=i=>(i/Math.max(p.length-1,1)*270+4).toFixed(1),Y=v=>(86-(v-mn)/sp*70).toFixed(1);
@@ -107,7 +108,7 @@ const form=(title,fields,vals,onSave,extra)=>{const dlg=h('dialog',{'aria-label'
 const TFLD=[['date','Tanggal','date'],['pair','Pair','text'],['session','Session',['','Asia','London','New York']],['dir','Arah',['','Buy','Sell']],['result','Hasil',['WIN','LOSS','BE','SETUP']],['ar','R aktual','number'],['rr','RR target (mis. 1:3)','text'],['tf','Entry TF','text'],['poi','POI','text'],['tm','Jam','text'],['lot','Lot','text'],['emo','Emosi','text'],['notes','Notes','area'],['lesson','Kesalahan / pelajaran','area']];
 function openTrade(r){form(r?'Edit trade':'Trade baru',TFLD,r||{date:dayKey(),result:'WIN'},(v,c)=>{const n=norm(v);if(!n)return say('Tanggal wajib diisi.');const l=FULL();c();save(r?l.map(x=>x.id===r.id?{...x,...n}:x):[...l,{id:'n'+Date.now(),ph:phv||PH.active||'',...n}])},c=>r&&h('button',{style:'color:var(--l)',onclick:()=>{if(confirm('Hapus trade ini?')){c();save(FULL().filter(x=>x.id!==r.id))}}},'Hapus'))}
 function openAcc(){const P0=PHL.find(x=>x.id===phv),N=['bal','risk','tgt','md','dl','ml','rh'];form('Aturan akun'+(P0?' · '+P0.name:''),[['jname','Nama jurnal','text'],['bal','Balance awal ($)','number'],['risk','Risiko per trade (%)','number'],['tgt','Target profit (%)','number'],['md','Minimal hari trading','number'],['dl','Maks. loss harian (%)','number'],['ml','Maks. loss total (%)','number'],['rh','Jam reset hari (0-23)','number'],...(P0?[['stage','Tahap akun',STG],['t2','Target Phase 2 (%)','number']]:[])],P0?{...ACC,stage:P0.stage||'Phase 1',t2:P0.t2||5}:ACC,(v,c)=>{const o={};if(v.jname)o.jname=clip(v.jname,40);N.forEach(k=>{const n=parseFloat(v[k]);if(isFinite(n)&&(k==='md'||k==='rh'?n>=0:n>0))o[k]=k==='rh'?Math.min(23,Math.round(n)):n});
- try{localStorage.setItem('shuaa_acct',JSON.stringify({...rd('shuaa_acct',{}),...o}));const p=PHL.find(x=>x.id===phv);if(p){p.acc={...(p.acc||{}),...o};if(o.jname)p.name=o.jname;const t=parseFloat(v.t2);if(t>0)p.t2=t;if(STG.includes(v.stage)&&v.stage!==(p.stage||'Phase 1')){p.old=[...(p.old||[]),...stg(p).filter(r=>r.id!=null).map(r=>r.id)];p.stage=v.stage}saveP()}}catch{return say('Gagal menyimpan.')}c();load();const m=chk();go();say(m||'Aturan akun disimpan.')})}
+ try{localStorage.setItem('shuaa_acct',JSON.stringify({...rd('shuaa_acct',{}),...o}));const p=PHL.find(x=>x.id===phv);if(p){p.acc={...(p.acc||{}),...o};if(o.jname)p.name=o.jname;const t=parseFloat(v.t2);if(t>0)p.t2=t;if(STG.includes(v.stage)&&v.stage!==(p.stage||'Phase 1')){const og=stg(p).filter(r=>r.id!=null),s0=p.stage||'Phase 1';p.old=[...(p.old||[]),...og.map(r=>r.id)];p.os={...(p.os||{}),...Object.fromEntries(og.map(r=>[r.id,s0]))};p.stage=v.stage}saveP()}}catch{return say('Gagal menyimpan.')}c();load();const m=chk();go();say(m||'Aturan akun disimpan.')})}
 const parseCsv=t=>{const o=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const k=t[i];if(q){if(k==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=k}else if(k==='"')q=true;else if(k===','){r.push(c);c=''}else if(k==='\n'||k==='\r'){if(k==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';if(r.some(x=>x))o.push(r);r=[]}else c+=k}r.push(c);if(r.some(x=>x))o.push(r);return o};
 const CH={Date:'date',Pair:'pair',Session:'session',Arah:'dir','Entry TF':'tf',POI:'poi','RR Target':'rr',Result:'result','R aktual':'ar',Notes:'notes',Jam:'tm',Lot:'lot',Emosi:'emo',Pelajaran:'lesson',Phase:'ph'};
 const impCsv=async f=>{try{const t=parseCsv(await f.text()),H=t[0].map(x=>CH[x.trim()]||x.trim().toLowerCase());if(!H.includes('date'))throw 0;const add=[];
@@ -118,7 +119,7 @@ const stg=p=>{const o=new Set(p.old||[]);return ALL.filter(r=>inPh(r,p.id)&&!o.h
 const prog=p=>{const a={bal:10000,risk:1,tgt:10,...rd('shuaa_acct',{}),...(p.acc||{})},l=stg(p);return{a,pl:l.reduce((s,r)=>s+R(r),0)*a.bal*a.risk/100,tg:a.bal*a.tgt/100,days:new Set(l.map(r=>r.date)).size}};
 /* auto-naik tahap: Phase 1 -> Phase 2 -> Funded saat target tercapai */
 const chk=()=>{const out=[];PHL.forEach(p=>{const s=p.stage||'Phase 1';if(s==='Funded'||!STG.includes(s)||(p.status||'aktif')!=='aktif')return;const g=prog(p);if(!(g.tg>0&&g.pl>=g.tg&&g.days>=(g.a.md||0)))return;const nx=STG[STG.indexOf(s)+1];
- p.old=[...(p.old||[]),...stg(p).filter(r=>r.id!=null).map(r=>r.id)];(p.hist=p.hist||[]).push({s,d:new Date().toISOString().slice(0,10)});p.stage=nx;if(nx==='Phase 2')p.acc={...(p.acc||{}),tgt:p.t2>0?p.t2:5};out.push(p.name+' naik ke '+nx)});
+ const og=stg(p).filter(r=>r.id!=null);p.old=[...(p.old||[]),...og.map(r=>r.id)];p.os={...(p.os||{}),...Object.fromEntries(og.map(r=>[r.id,s]))};(p.hist=p.hist||[]).push({s,d:new Date().toISOString().slice(0,10)});p.stage=nx;if(nx==='Phase 2')p.acc={...(p.acc||{}),tgt:p.t2>0?p.t2:5};out.push(p.name+' naik ke '+nx)});
  if(!out.length)return'';saveP();load();return'Target tercapai! '+out.join(', ')+'.'};
 const newAcc=()=>{const A=ACC;form('Akun baru',[['name','Nama akun','text'],['stage','Mulai dari',STG],['bal','Balance awal ($)','number'],['risk','Risiko per trade (%)','number'],['tgt','Target profit tahap ini (%)','number'],['t2','Target Phase 2 (%)','number'],['dl','Maks. loss harian (%)','number'],['ml','Maks. loss total (%)','number']],
  {name:'Akun '+(PHL.length+1),stage:'Phase 1',bal:A.bal,risk:A.risk,tgt:A.tgt,t2:5,dl:A.dl||3,ml:A.ml||6},(v,c)=>{
@@ -155,7 +156,9 @@ const V={
   const rc=[['all','Semua'],['m0','Bulan ini'],['m1','Bulan lalu'],['c','Custom']].map(([k,t])=>h('button',{'aria-pressed':String(RG.k===k),onclick:()=>{RG.k=k;load();go()}},t));
   const dt=k=>{const i=h('input',{type:'date','aria-label':k==='a'?'Dari tanggal':'Sampai tanggal',onchange:e=>{RG[k]=e.target.value;load();go()}});i.value=RG[k];return i};
   const mny=x=>'$'+Math.round(x).toLocaleString('en-US');
-  return[h('div',{class:'chips',role:'group','aria-label':'Rentang waktu'},rc),RG.k==='c'&&h('div',{class:'g3',style:'grid-template-columns:1fr 1fr'},dt('a'),dt('b')),
+  const sw=id=>{phv=id;try{localStorage.setItem('shuaa_v2_phase',JSON.stringify(id))}catch{}load();go()};
+  const allc=PHL.length>1?[h('h2',{},'SEMUA AKUN'),card(PHL.map(p=>{const g=prog(p),sgp=p.stage||'Phase 1',fd=sgp==='Funded',pc=fd?0:Math.max(0,Math.min(100,g.tg?g.pl/g.tg*100:0));return h('button',{'aria-label':'Buka akun '+p.name,'aria-pressed':String(p.id===phv),style:'width:100%;display:block;text-align:left;padding:10px 12px;margin-top:8px;min-height:56px',onclick:()=>sw(p.id)},h('div',{style:'display:flex;justify-content:space-between;gap:8px'},h('b',{},p.name),h('span',{class:'mu'},sgp+((p.status||'aktif')!=='aktif'?' · '+p.status:''))),h('div',{style:'display:flex;justify-content:space-between;gap:8px;margin:4px 0 6px'},h('span',{class:g.pl>=0?'w':'l'},usd(g.pl)),h('span',{class:'mu'},fd?'Funded':Math.round(pc)+'% dari target '+g.a.tgt+'%')),!fd&&h('div',{class:'bar'},h('i',{style:'width:'+pc+'%'})))}))]:[];
+  return[...allc,h('div',{class:'chips',role:'group','aria-label':'Rentang waktu'},rc),RG.k==='c'&&h('div',{class:'g3',style:'grid-template-columns:1fr 1fr'},dt('a'),dt('b')),
    card(h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('span',{class:'mu'},'Balance'),h('span',{class:'mu',style:'border:1px solid var(--line);border-radius:999px;padding:2px 10px'},bd)),
     h('div',{class:'big',style:'margin-bottom:6px'},mny(ACC.bal+pl)),h('div',{class:pl>=0?'w':'l',style:'font-weight:700;margin-bottom:8px'},(pl>=0?'▲ ':'▼ ')+usd(pl)+' ('+(pl/ACC.bal*100).toFixed(1)+'%)'),equity(),
     ...(fund?[h('div',{class:'mu',style:'margin-top:10px'},'Akun Funded: tidak ada target profit.')]:[h('div',{class:'mu',style:'display:flex;justify-content:space-between;margin:10px 0 6px'},h('span',{},'Menuju target '+ACC.tgt+'% ('+mny(tg)+')'),h('b',{},Math.round(pg)+'%')),h('div',{class:'bar'},h('i',{style:'width:'+pg+'%'}))])),
@@ -170,7 +173,7 @@ const V={
     return h('div',{class:'row'},h('b',{},n),h('div',{class:'bar'},h('i',{style:'width:'+s.wr+'%'})),h('span',{class:s.sum>=0?'w':'l'},rr(s.sum)))}))]};
   return[donut(),ddCard(),...grp('PER SESSION','session'),...(rows.some(r=>r.crt)?grp('WIN RATE PER CRT TF','crt'):[]),...grp('PER PAIR','pair'),...grp('PER ARAH','dir'),...phasesCard()]},
  jurnal(){let q='',f='';const box=h('div',{style:'display:flex;flex-direction:column;gap:10px'});
-  const draw=()=>{const l=rows.filter(r=>(!f||r.result===f)&&(!q||JSON.stringify(r).toLowerCase().includes(q))).slice(0,150),g={};l.forEach(r=>(g[r.date]??=[]).push(r));
+  const draw=()=>{const l=JR.filter(r=>(!f||r.result===f)&&(!q||JSON.stringify(r).toLowerCase().includes(q))).slice(0,150),g={};l.forEach(r=>(g[r.date]??=[]).push(r));
    if(!l.length)return box.replaceChildren(card(h('span',{class:'mu'},'Belum ada trade yang cocok.')));
    box.replaceChildren(...Object.entries(g).flatMap(([d,x])=>{const s=st(x),ls=x.filter(r=>r.result==='LOSS').length;return[h('div',{style:'display:flex;justify-content:space-between;margin-top:6px'},h('b',{class:'mu',style:'font-size:12px'},new Date(d+'T00:00:00').toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short'})),h('span',{class:s.sum>=0?'w':'l',style:'font-size:12.5px;font-weight:700'},x.length+' trade · '+s.w+'W '+ls+'L · '+rr(s.sum))),...x.map(trade)]}))};
   const chips=h('div',{class:'chips',role:'group','aria-label':'Filter hasil'},[['','Semua'],['WIN','Win'],['LOSS','Loss'],['BE','BE']].map(([v,t])=>h('button',{'aria-pressed':String(v===f),onclick:e=>{f=v;chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===e.currentTarget)));draw()}},t)));
